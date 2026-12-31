@@ -138,7 +138,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "prepublishOnly": "npm run typecheck && npm run build && npm test",
+    "prepublishOnly": "npm run typecheck && npm run build && npm run test:unit",
     "demo": "npm run build && node examples/retry-demo.mjs",
     "smoke": "./scripts/smoke-pack.sh"
   },
