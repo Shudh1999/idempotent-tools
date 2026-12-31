@@ -1,0 +1,42 @@
+name: Bug report
+description: Something ran twice, did not run, or threw an unexpected error
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: idempotent-tools version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: store
+    attributes:
+      label: Store
+      options: [memory, Redis (ioredis), Redis (node-redis), Redis (custom eval), MongoDB, Custom store]
+    validations:
+      required: true
+  - type: dropdown
+    id: framework
+    attributes:
+      label: Framework
+      options: [Vercel AI SDK, MCP server, OpenAI Agents SDK, Plain wrap/run, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Smallest code that shows it
+      render: ts
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: How many processes or servers run the tool, and how long does it take?

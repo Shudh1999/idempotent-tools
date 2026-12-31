@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    services:
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+      mongo:
+        image: mongo:8
+        ports: ['27017:27017']
+        options: --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+        env:
+          REDIS_URL: redis://127.0.0.1:6379
+          MONGODB_URL: mongodb://127.0.0.1:27017
+      - run: ./scripts/smoke-pack.sh
+
+  # The library itself has no dependencies and runs on Node 20. The dev tools need Node 22+,
+  # so this job builds on 22 and then checks the packed package on Node 20 in a clean project.
+  node20:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build && npm pack --pack-destination /tmp
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Use the packed package on Node 20
+        working-directory: /tmp
+        run: |
+          mkdir app && cd app && npm init -y > /dev/null
+          npm install ../idempotent-tools-*.tgz
+          node --input-type=module -e "
+            import { createIdempotency } from 'idempotent-tools';
+            import { redisStore } from 'idempotent-tools/redis';
+            import { idempotentTools } from 'idempotent-tools/ai-sdk';
+            let n = 0;
+            const idem = createIdempotency();
+            const f = idem.wrap('t', async () => ++n);
+            const r = await Promise.all([f({ a: 1 }), f({ a: 1 }), f({ a: 1 })]);
+            if (n !== 1 || r.some((x) => x !== 1)) throw new Error('not idempotent');
+            console.log('Node', process.version, 'ESM ok');
+          "
+          node -e "
+            const { createIdempotency } = require('idempotent-tools');
+            let n = 0;
+            const f = createIdempotency().wrap('t', async () => ++n);
+            Promise.all([f({}), f({})]).then(() => { if (n !== 1) throw new Error('not idempotent'); console.log('Node', process.version, 'CJS ok'); });
+          "
